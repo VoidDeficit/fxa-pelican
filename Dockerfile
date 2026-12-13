@@ -13,6 +13,13 @@
 # See README.md.
 
 ARG FXA_IMAGE=docker.io/mozilla/fxa-mono:v1.350.0
+ARG CHANNELSERVER_IMAGE=ghcr.io/porelli/firefox-sync:fxa-channelserver-1.6.0
+
+# The pairing (channelserver) WebSocket service, so QR device pairing works
+# without a second container. This is a small static Rust service that speaks
+# the FxA pairing protocol; the official fxa-mono image does not include it.
+FROM ${CHANNELSERVER_IMAGE} AS channelserver
+
 FROM ${FXA_IMAGE}
 
 LABEL org.opencontainers.image.source="https://github.com/VoidDeficit/fxa-pelican" \
@@ -57,7 +64,12 @@ RUN set -eux; \
 COPY config /fxa-pelican/config
 COPY entrypoint.sh /fxa-pelican/entrypoint.sh
 COPY ready.sh /fxa-pelican/ready.sh
-RUN chmod 755 /fxa-pelican/entrypoint.sh /fxa-pelican/ready.sh
+COPY --from=channelserver /app/bin/channelserver /fxa-pelican/channelserver
+COPY --from=channelserver /app/version.json /fxa-pelican/channelserver-version.json
+# The channelserver loads mmdb/latest/GeoLite2-City.mmdb relative to its
+# working directory even when IP reputation lookups are disabled.
+COPY --from=channelserver /app/mmdb /fxa-pelican/mmdb
+RUN chmod 755 /fxa-pelican/entrypoint.sh /fxa-pelican/ready.sh /fxa-pelican/channelserver
 
 ENV HOME=/home/container \
     PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin

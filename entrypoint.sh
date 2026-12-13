@@ -82,6 +82,12 @@ FXA_PROFILE_URL="https://profile.accounts.${FXA_BASE_DOMAIN}"
 FXA_EMAIL_DOMAIN="api.accounts.${FXA_BASE_DOMAIN}"
 
 : "${SERVER_PORT:=8000}"
+# Pairing (channelserver) WebSocket service. It is only reachable through
+# nginx on the single public allocation, using the pairing.<domain> Host.
+: "${PAIR_PORT:=8058}"
+: "${PAIR_HOSTNAME:=0.0.0.0}"
+: "${PAIR_HUMAN_LOGS:=true}"
+: "${PAIR_TRUSTED_PROXY_LIST:=127.0.0.1,172.16.0.0/12,10.0.0.0/8,192.168.0.0/16}"
 : "${FXA_SMTP_HOST:=}"
 : "${FXA_SMTP_PORT:=587}"
 : "${FXA_SMTP_USER:=}"
@@ -102,8 +108,11 @@ fi
 
 export FXA_BASE_DOMAIN FXA_CONTENT_URL FXA_AUTH_URL FXA_PROFILE_URL FXA_EMAIL_DOMAIN \
        SYNC_PUBLIC_URL SERVER_PORT \
+       PAIR_PORT PAIR_HOSTNAME PAIR_HUMAN_LOGS PAIR_TRUSTED_PROXY_LIST \
        FXA_SMTP_HOST FXA_SMTP_PORT FXA_SMTP_USER FXA_SMTP_PASS FXA_SMTP_SECURE \
        FXA_SMTP_REQUIRE_TLS FXA_SMTP_SENDER FXA_SMTP_INSECURE_AUTH
+export PAIR_STATSD_HOST=""
+export PAIR_IP_REPUTATION_SERVER=""
 
 # ---------------------------------------------------------------------------
 # FxA service settings (the same values the upstream compose file uses).
@@ -331,6 +340,11 @@ http {
     proxy_redirect off;
     client_max_body_size 10m;
 
+    map \$http_upgrade \$connection_upgrade {
+        default upgrade;
+        ''      close;
+    }
+
     server {
         listen ${SERVER_PORT};
         server_name accounts.${FXA_BASE_DOMAIN};
@@ -348,6 +362,21 @@ http {
         server_name profile.accounts.${FXA_BASE_DOMAIN};
         location /img/ { proxy_pass http://127.0.0.1:1112/; }
         location / { proxy_pass http://127.0.0.1:1111; }
+    }
+
+    server {
+        listen ${SERVER_PORT};
+        server_name pairing.${FXA_BASE_DOMAIN};
+
+        location / {
+            proxy_pass http://127.0.0.1:${PAIR_PORT};
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade \$http_upgrade;
+            proxy_set_header Connection \$connection_upgrade;
+            proxy_buffering off;
+            proxy_read_timeout 1h;
+            proxy_send_timeout 1h;
+        }
     }
 
     server {
@@ -433,6 +462,18 @@ environment=NODE_ENV="production"
 autostart=true
 autorestart=true
 startsecs=10
+startretries=100
+stdout_logfile=/dev/stdout
+stdout_logfile_maxbytes=0
+redirect_stderr=true
+
+[program:fxa-pairing]
+directory=/fxa-pelican
+command=/fxa-pelican/channelserver
+environment=PAIR_HOSTNAME="%(ENV_PAIR_HOSTNAME)s",PAIR_PORT="%(ENV_PAIR_PORT)s",PAIR_HUMAN_LOGS="%(ENV_PAIR_HUMAN_LOGS)s",PAIR_TRUSTED_PROXY_LIST="%(ENV_PAIR_TRUSTED_PROXY_LIST)s",PAIR_STATSD_HOST="",PAIR_IP_REPUTATION_SERVER="",RUST_LOG="info"
+autostart=true
+autorestart=true
+startsecs=3
 startretries=100
 stdout_logfile=/dev/stdout
 stdout_logfile_maxbytes=0

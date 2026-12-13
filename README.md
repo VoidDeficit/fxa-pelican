@@ -3,7 +3,7 @@
 A [Pelican Panel](https://pelican.dev) egg and image for
 [self-hosted Mozilla Accounts](https://github.com/mozilla/fxa) (Firefox
 Accounts, FxA). It runs the accounts pages, auth/OAuth API, profile server,
-MySQL 8.4, Redis and nginx in **one Pelican server**.
+device pairing server, MySQL 8.4, Redis and nginx in **one Pelican server**.
 
 Use it together with the [`syncstorage-rs-pelican`](https://github.com/VoidDeficit/syncstorage-rs-pelican)
 egg. Then no Mozilla service is involved in signing in or storing Sync data.
@@ -21,17 +21,19 @@ One container, managed by supervisord:
 - `fxa-auth` — accounts API and OAuth server, port 9000
 - `fxa-content` — the accounts web pages, port 3030
 - `fxa-profile`, `fxa-profile-worker`, `fxa-profile-static` — profile data and avatars
+- `fxa-pairing` — the channelserver WebSocket service for QR device pairing, port 8058
 - MySQL 8.4 — the four FxA databases
 - Redis — sessions, tokens, rate limits
 - nginx — one listener, routed by `Host` header
 
-The egg's single allocation serves three host names:
+The egg's single allocation serves four host names:
 
 | Host | Service |
 |---|---|
 | `accounts.<domain>` | accounts pages and `/.well-known/fxa-client-configuration` |
 | `api.accounts.<domain>` | accounts API and OAuth |
 | `profile.accounts.<domain>` | profile server and `/img/` avatars |
+| `pairing.<domain>` | pairing WebSocket (`/v1/ws/...`, `__heartbeat__`) |
 
 The Sync server is a **second** Pelican server, using the
 `syncstorage-rs-pelican` egg. It calls this server's public API to verify
@@ -41,7 +43,8 @@ Firefox's OAuth tokens.
 Firefox ── sign-in ──▶ accounts.<domain> (content)
    │                      │
    │                      ├─ API/OAuth: api.accounts.<domain>
-   │                      └─ profile: profile.accounts.<domain>
+   │                      ├─ profile: profile.accounts.<domain>
+   │                      └─ device pairing: pairing.<domain>
    │
    └── encrypted Sync data ──▶ sync.<domain> (syncstorage-rs)
 ```
@@ -50,10 +53,11 @@ Firefox ── sign-in ──▶ accounts.<domain> (content)
 
 ## Requirements
 
-- A domain with four host names, all with valid HTTPS:
+- A domain with five host names, all with valid HTTPS:
   - `accounts.<domain>`
   - `api.accounts.<domain>`
   - `profile.accounts.<domain>`
+  - `pairing.<domain>` (WebSocket support required)
   - `sync.<domain>` (the separate Sync server)
 - An SMTP server. FxA sends sign-up and sign-in codes by email; without SMTP,
   nobody can create or sign in to an account. Port 587 with STARTTLS or 465
@@ -97,8 +101,8 @@ Set:
 | **SMTP implicit TLS** | `false` for 587, `true` for 465 |
 | **Email sender** | `Firefox Accounts <no-reply@example.com>` |
 
-The egg derives `accounts.example.com`, `api.accounts.example.com` and
-`profile.accounts.example.com` from the base domain.
+The egg derives `accounts.example.com`, `api.accounts.example.com`,
+`profile.accounts.example.com` and `pairing.example.com` from the base domain.
 
 Start the server. First start initialises MySQL, runs the FxA migrations,
 generates the signing keys and starts the services. The console ends with:
@@ -125,9 +129,11 @@ server URL**, otherwise the accounts pages point Firefox at the wrong place.
 
 ### 4. Reverse proxy and DNS
 
-Point all four host names at your Pelican node. Forward the three accounts
+Point all five host names at your Pelican node. Forward the four accounts
 hosts to the FxA allocation and `sync` to the Sync allocation. Preserve the
-`Host` header; the FxA container routes on it.
+`Host` header; the FxA container routes on it. `pairing` also needs WebSocket
+upgrades: forward `Upgrade`/`Connection`, disable proxy buffering, and use a
+long read timeout.
 
 Example Caddy on the Pelican node:
 
@@ -144,6 +150,10 @@ profile.accounts.example.com {
     reverse_proxy 127.0.0.1:3000
 }
 
+pairing.example.com {
+    reverse_proxy 127.0.0.1:3000
+}
+
 sync.example.com {
     request_body {
         max_size 10MB
@@ -153,8 +163,12 @@ sync.example.com {
 ```
 
 Replace `3000` with the FxA allocation and `3001` with the Sync allocation.
-Caddy obtains the certificates automatically. With nginx, use one
-`server` block per host and `proxy_set_header Host $host;`.
+Caddy obtains the certificates automatically and proxies WebSockets without
+extra configuration. With nginx, use one `server` block per host and
+`proxy_set_header Host $host;`. For `pairing`, also set
+`proxy_http_version 1.1`, `proxy_set_header Upgrade $http_upgrade`,
+`proxy_set_header Connection $connection_upgrade`, `proxy_buffering off` and
+`proxy_read_timeout 1h`.
 
 Do not rewrite paths. FxA uses `/v1/...`, `/.well-known/fxa-client-configuration`
 and `/img/...`; Sync uses `/1.0/sync/1.5` and `/1.5/...`.
@@ -190,6 +204,15 @@ Settings**, enable **Use Custom FxA Content Server** and set it to
 The same account server must be used on every device. Mozilla accounts do not
 work with a self-hosted Sync server; each person needs an account on this FxA.
 
+**QR pairing:** after signing in on the desktop, **Settings → Sync → Connect
+another device** shows a QR code that points the phone at
+`wss://pairing.example.com`. The pairing service is included in this image and
+runs on the same allocation; no second container is needed. Both devices must
+reach `pairing.example.com` over HTTPS with a valid certificate, and the
+reverse proxy must forward WebSockets. If pairing fails, sign the phone in
+manually with the same account server; manual sign-in does not use the pairing
+service.
+
 ### 6. Verify
 
 ```bash
@@ -199,6 +222,7 @@ curl -fsS https://accounts.example.com/.well-known/fxa-client-configuration
 # services are up
 curl -fsS https://api.accounts.example.com/__heartbeat__
 curl -fsS https://profile.accounts.example.com/__heartbeat__
+curl -fsS https://pairing.example.com/__heartbeat__
 
 # Sync server is up
 curl -fsS https://sync.example.com/__heartbeat__
@@ -217,6 +241,7 @@ content server's well-known file tells Firefox:
 {
   "auth_server_base_url": "https://api.accounts.example.com",
   "oauth_server_base_url": "https://api.accounts.example.com",
+  "pairing_server_base_uri": "wss://pairing.example.com",
   "profile_server_base_url": "https://profile.accounts.example.com",
   "sync_tokenserver_base_url": "https://sync.example.com"
 }
@@ -274,9 +299,10 @@ Pelican console for the SMTP error.
   want that.
 - Firefox's **Send Tab** uses Mozilla's push service; that is a client feature
   and is not routed through this server.
-- QR phone pairing is not bundled. The content server advertises
-  `wss://pairing.<domain>`; without a pairing server, QR pairing fails rather
-  than falling back to Mozilla. Normal sign-in on the phone works.
+- QR phone pairing is bundled. The channelserver is copied from the
+  `ghcr.io/porelli/firefox-sync` pairing image, because Mozilla's `fxa-mono`
+  image does not build it. It only relays pairing messages; account data stays
+  in FxA. Manual sign-in works even if the pairing host is unreachable.
 - The base image is Mozilla's official `fxa-mono` release, with Mozilla's
   telemetry/error-reporting paths disabled through the environment. The image
   is large.
@@ -314,6 +340,7 @@ databases.
 The image pins:
 
 - FxA `v1.350.0` (Mozilla's official `fxa-mono` image)
+- channelserver `1.6.0` (from `ghcr.io/porelli/firefox-sync`)
 - MySQL 8.4 LTS
 
 The GitHub Actions workflow rebuilds on changes and weekly. To update FxA:
@@ -337,6 +364,7 @@ requires FxA `1.338.0` or later.
 | Firefox still opens `accounts.firefox.com` | `identity.fxaccounts.autoconfig.uri` was not set before sign-in, or Firefox was not restarted. Sign out, set it, restart. |
 | Sign-in page loads blank | The content asset rewrite failed. Check the console for `content server preparation failed`; the volume needs write access. |
 | `/.well-known/fxa-client-configuration` 404 | The reverse proxy is sending the wrong Host header or hitting the Sync allocation. |
+| QR pairing fails or `pairing.<domain>/__heartbeat__` is not 200 | `pairing.<domain>` is missing from DNS, points at the wrong allocation, or the proxy drops WebSocket upgrades. Ensure it targets the FxA allocation, preserves `Host`, forwards `Upgrade`/`Connection` and has buffering off. |
 | Sync returns 401 `invalid-credentials` | The Sync egg's FxA OAuth URL or email domain is wrong. It must be `https://api.accounts.example.com/v1` and `api.accounts.example.com`. |
 | `initdb`/MySQL error on start | The volume is owned by another UID. Use Pelican's default 999:987, or rebuild with the matching UID. |
 | `Cannot connect to MySQL` after changing settings | The `fxa` database user password is in `.fxa_secrets`; keep it. |
