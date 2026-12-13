@@ -1,0 +1,182 @@
+{
+  "_comment": "Pelican Panel egg for self-hosted Mozilla Accounts (Firefox Accounts, FxA). Import in Admin -> Eggs -> Import. Use it with the syncstorage-rs-pelican egg for a fully self-hosted Firefox Sync stack.",
+  "meta": {
+    "version": "PLCN_v2",
+    "update_url": "https://raw.githubusercontent.com/VoidDeficit/fxa-pelican/main/egg-fxa.json"
+  },
+  "exported_at": "2026-12-13T15:25:15+00:00",
+  "name": "Firefox Accounts (FxA)",
+  "author": "71215245+VoidDeficit@users.noreply.github.com",
+  "uuid": "2ac1b4bc-febd-44f4-b792-0c591621e4e3",
+  "description": "Self-hosted Mozilla Accounts (Firefox Accounts) for Firefox Sync: auth/OAuth, content pages, profile server, MySQL 8.4, Redis and nginx in one Pelican server. Serves accounts.<domain>, api.accounts.<domain> and profile.accounts.<domain>; requires an SMTP server for sign-up and sign-in codes. Point the syncstorage-rs egg at this server for a stack with no Mozilla service.",
+  "tags": [
+    "firefox",
+    "accounts",
+    "fxa",
+    "sync"
+  ],
+  "features": [],
+  "docker_images": {
+    "FxA (Mozilla Accounts)": "ghcr.io/voiddeficit/fxa-pelican:latest"
+  },
+  "file_denylist": [
+    ".fxa_secrets",
+    "fxa-keys",
+    "fxa-config",
+    "mysql"
+  ],
+  "startup": "/fxa-pelican/entrypoint.sh",
+  "config": {
+    "files": "{}",
+    "startup": "{\"done\": \"Firefox Accounts ready\"}",
+    "logs": "{}",
+    "stop": "^C"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/bash\n# Pelican install script for the self-hosted Firefox Accounts egg.\n# The image contains FxA, MySQL, Redis and nginx; no download is needed.\nset -e\nmkdir -p /mnt/server/mysql /mnt/server/fxa-keys /mnt/server/fxa-config\nchown -R 999:987 /mnt/server 2>/dev/null || true\nchmod 755 /mnt/server\ncat <<'EOF'\nSelf-hosted Firefox Accounts is ready to start.\n\nBefore the first start:\n  - Set FXA_BASE_DOMAIN to your domain, for example example.com.\n    The egg uses accounts.example.com, api.accounts.example.com and\n    profile.accounts.example.com.\n  - Set SYNC_PUBLIC_URL to your Sync server, for example https://sync.example.com.\n  - Set the SMTP server. FxA sends sign-up and sign-in codes by email; without\n    SMTP nobody can create or sign in to an account.\n\nDNS and reverse proxy: point accounts.example.com, api.accounts.example.com and\nprofile.accounts.example.com at this server's allocation, with valid HTTPS.\n\nSync server (syncstorage-rs egg):\n  SYNC_TOKENSERVER__FXA_EMAIL_DOMAIN=api.accounts.example.com\n  SYNC_TOKENSERVER__FXA_OAUTH_SERVER_URL=https://api.accounts.example.com/v1\n\nFirefox desktop:\n  identity.fxaccounts.autoconfig.uri = https://accounts.example.com\nFirefox Android:\n  Settings -> Sync Debug -> Custom Mozilla account server =\n  https://accounts.example.com\n\nSee README.md in the repository for the full walkthrough.\nEOF",
+      "container": "ghcr.io/pelican-eggs/installers:debian",
+      "entrypoint": "bash"
+    }
+  },
+  "variables": [
+    {
+      "name": "Base domain",
+      "description": "Your domain, without a scheme or path. Example: example.com. The accounts pages are served on accounts.<domain>, the API on api.accounts.<domain>, and the profile server on profile.accounts.<domain>.",
+      "env_variable": "FXA_BASE_DOMAIN",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": [
+        "required",
+        "string",
+        "max:253",
+        "regex:/^[A-Za-z0-9.-]+$/"
+      ],
+      "sort": 1
+    },
+    {
+      "name": "Sync server URL",
+      "description": "Public HTTPS URL of the syncstorage-rs server this accounts service should point Firefox at, without a trailing slash, for example https://sync.example.com. It is published in /.well-known/fxa-client-configuration.",
+      "env_variable": "SYNC_PUBLIC_URL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": [
+        "required",
+        "string",
+        "max:255"
+      ],
+      "sort": 2
+    },
+    {
+      "name": "SMTP host",
+      "description": "SMTP server used for sign-up, sign-in and password-reset codes. Required: without it account creation and sign-in fail.",
+      "env_variable": "FXA_SMTP_HOST",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": [
+        "required",
+        "string",
+        "max:253"
+      ],
+      "sort": 3
+    },
+    {
+      "name": "SMTP port",
+      "description": "Usually 587 (STARTTLS) or 465 (implicit TLS).",
+      "env_variable": "FXA_SMTP_PORT",
+      "default_value": "587",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": [
+        "required",
+        "integer",
+        "between:1,65535"
+      ],
+      "sort": 4
+    },
+    {
+      "name": "SMTP username",
+      "description": "Leave empty for a relay without authentication.",
+      "env_variable": "FXA_SMTP_USER",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": [
+        "nullable",
+        "string",
+        "max:253"
+      ],
+      "sort": 5
+    },
+    {
+      "name": "SMTP password",
+      "description": "Leave empty for a relay without authentication. Stored in the Pelican server variables.",
+      "env_variable": "FXA_SMTP_PASS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": [
+        "nullable",
+        "string",
+        "max:253"
+      ],
+      "sort": 6
+    },
+    {
+      "name": "SMTP implicit TLS",
+      "description": "true for port 465 (TLS from the start), false for port 587 (STARTTLS).",
+      "env_variable": "FXA_SMTP_SECURE",
+      "default_value": "false",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": [
+        "required",
+        "in:true,false"
+      ],
+      "sort": 7
+    },
+    {
+      "name": "Email sender",
+      "description": "From address for account emails. Leave empty to use Firefox Accounts <no-reply@<base-domain>>.",
+      "env_variable": "FXA_SMTP_SENDER",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": [
+        "nullable",
+        "string",
+        "max:253"
+      ],
+      "sort": 8
+    },
+    {
+      "name": "Require STARTTLS",
+      "description": "Advanced. Empty: require STARTTLS when an SMTP password is sent. true: always. false: only when the server offers it.",
+      "env_variable": "FXA_SMTP_REQUIRE_TLS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": [
+        "nullable",
+        "in:true,false"
+      ],
+      "sort": 9
+    },
+    {
+      "name": "Allow SMTP password without TLS",
+      "description": "Advanced. Set true only for a trusted relay that requires a password but offers no TLS. Otherwise leave empty.",
+      "env_variable": "FXA_SMTP_INSECURE_AUTH",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": [
+        "nullable",
+        "in:true,false"
+      ],
+      "sort": 10
+    }
+  ]
+}
