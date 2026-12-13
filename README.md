@@ -333,7 +333,7 @@ requires FxA `1.338.0` or later.
 | Symptom | Fix |
 |---|---|
 | `Firefox Accounts ready` never appears | Check the console. MySQL or a FxA service failed; look for `ERROR`, `mysql`, `EADDRINUSE` or migration errors. |
-| `Failed to send email` | SMTP host/port/user/password are wrong, the relay refuses the sender, or STARTTLS is required but unavailable. |
+| `Failed to send email` | SMTP host/port/user/password are wrong, the relay refuses the sender, the recipient does not exist on the mail server, or STARTTLS is required but unavailable. Check the Pelican console: `553 Sender address rejected` means the From address is not owned by the SMTP user (leave **Email sender** empty to use the SMTP username); `550 User unknown` means the recipient mailbox does not exist. |
 | Firefox still opens `accounts.firefox.com` | `identity.fxaccounts.autoconfig.uri` was not set before sign-in, or Firefox was not restarted. Sign out, set it, restart. |
 | Sign-in page loads blank | The content asset rewrite failed. Check the console for `content server preparation failed`; the volume needs write access. |
 | `/.well-known/fxa-client-configuration` 404 | The reverse proxy is sending the wrong Host header or hitting the Sync allocation. |
