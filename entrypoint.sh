@@ -88,8 +88,16 @@ FXA_EMAIL_DOMAIN="api.accounts.${FXA_BASE_DOMAIN}"
 : "${FXA_SMTP_PASS:=}"
 : "${FXA_SMTP_SECURE:=false}"
 : "${FXA_SMTP_REQUIRE_TLS:=}"
-: "${FXA_SMTP_SENDER:=Firefox Accounts <no-reply@${FXA_BASE_DOMAIN}>}"
 : "${FXA_SMTP_INSECURE_AUTH:=}"
+# When no From address is configured, use the authenticated SMTP user. Many
+# mail servers reject a sender the authenticated account does not own.
+if [ -z "${FXA_SMTP_SENDER:-}" ]; then
+    if [ -n "${FXA_SMTP_USER:-}" ]; then
+        FXA_SMTP_SENDER="$FXA_SMTP_USER"
+    else
+        FXA_SMTP_SENDER="Firefox Accounts <no-reply@${FXA_BASE_DOMAIN}>"
+    fi
+fi
 [ -n "$FXA_SMTP_HOST" ] || die "FXA_SMTP_HOST is required: FxA sends sign-up and sign-in codes by email"
 
 export FXA_BASE_DOMAIN FXA_CONTENT_URL FXA_AUTH_URL FXA_PROFILE_URL FXA_EMAIL_DOMAIN \

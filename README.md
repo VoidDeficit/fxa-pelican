@@ -244,6 +244,11 @@ FxA sends:
 Set `FXA_SMTP_HOST`, `FXA_SMTP_PORT`, `FXA_SMTP_USER`, `FXA_SMTP_PASS`,
 `FXA_SMTP_SECURE` and `FXA_SMTP_SENDER`.
 
+If `FXA_SMTP_SENDER` is empty, the image uses the SMTP username as the From
+address. This is the safest default for mail servers that reject a sender the
+authenticated account does not own. Set it explicitly if your relay requires a
+different From address.
+
 - Port 587: `FXA_SMTP_SECURE=false`, STARTTLS. The default requires STARTTLS
   when a password is sent.
 - Port 465: `FXA_SMTP_SECURE=true`.

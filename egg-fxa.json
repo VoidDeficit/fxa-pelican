@@ -140,7 +140,7 @@
     },
     {
       "name": "Email sender",
-      "description": "From address for account emails. Leave empty to use Firefox Accounts <no-reply@<base-domain>>.",
+      "description": "From address for account emails. Leave empty to use the SMTP username (recommended when the mail server requires the sender to match the login). Otherwise use an address the SMTP server accepts, e.g. VoidLab Accounts <noreply@example.com>.",
       "env_variable": "FXA_SMTP_SENDER",
       "default_value": "",
       "user_viewable": true,
