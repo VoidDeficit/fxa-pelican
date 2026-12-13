@@ -302,7 +302,9 @@ Pelican console for the SMTP error.
 - QR phone pairing is bundled. The channelserver is copied from the
   `ghcr.io/porelli/firefox-sync` pairing image, because Mozilla's `fxa-mono`
   image does not build it. It only relays pairing messages; account data stays
-  in FxA. Manual sign-in works even if the pairing host is unreachable.
+  in FxA. Manual sign-in works even if the pairing host is unreachable. The
+  image ships an empty GeoLite2-City database and disables IP reputation
+  lookups, so no MaxMind data is redistributed.
 - The base image is Mozilla's official `fxa-mono` release, with Mozilla's
   telemetry/error-reporting paths disabled through the environment. The image
   is large.

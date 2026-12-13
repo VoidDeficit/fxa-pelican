@@ -67,8 +67,9 @@ COPY ready.sh /fxa-pelican/ready.sh
 COPY --from=channelserver /app/bin/channelserver /fxa-pelican/channelserver
 COPY --from=channelserver /app/version.json /fxa-pelican/channelserver-version.json
 # The channelserver loads mmdb/latest/GeoLite2-City.mmdb relative to its
-# working directory even when IP reputation lookups are disabled.
-COPY --from=channelserver /app/mmdb /fxa-pelican/mmdb
+# working directory even when IP reputation lookups are disabled. Ship an
+# empty database instead of redistributing MaxMind's GeoLite2 data.
+COPY config/GeoLite2-City.mmdb /fxa-pelican/mmdb/latest/GeoLite2-City.mmdb
 RUN chmod 755 /fxa-pelican/entrypoint.sh /fxa-pelican/ready.sh /fxa-pelican/channelserver
 
 ENV HOME=/home/container \
