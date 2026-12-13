@@ -409,6 +409,7 @@ drops for a Pelican-like test. The image is designed for them.
 ## License and credits
 
 - Mozilla Accounts: <https://github.com/mozilla/fxa>, MPL-2.0.
+- channelserver: <https://github.com/mozilla-services/channelserver>, MPL-2.0.
 - FxA image/config reference: <https://github.com/porelli/firefox-sync>.
 - This Pelican packaging: MPL-2.0, see `LICENSE`.
 
